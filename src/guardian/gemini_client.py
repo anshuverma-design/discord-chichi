@@ -8,18 +8,33 @@ logger = logging.getLogger(__name__)
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent"
 
 PROMPT_TEMPLATE = (
-    "You are a content moderation and positivity detector for a Discord server.\n"
-    "Classify the following message and return STRICT JSON with these fields: \n"
+    "You are an EXPERT content moderation AI for a Discord server. Your job is to detect ALL forms of inappropriate content in ANY language.\n\n"
+    "CRITICAL DETECTION RULES:\n"
+    "1. Detect profanity, slurs, and vulgar language in ALL languages (English, Hindi, Bengali, Spanish, Arabic, etc.)\n"
+    "2. Detect sexual content, explicit references, or inappropriate suggestions\n"
+    "3. Detect harassment, bullying, insults, or attacks on individuals\n"
+    "4. Detect hate speech, discrimination, or offensive stereotypes\n"
+    "5. Detect threats, violence, or dangerous content\n"
+    "6. Be STRICT - even if words are misspelled, use slang, or mixed with other languages\n"
+    "7. Context matters - casual conversation is OK, but crude/vulgar language is NOT\n\n"
+    "IMPORTANT: Do NOT be lenient. If you're unsure, flag it. Better safe than sorry.\n\n"
+    "Return STRICT JSON with these fields:\n"
     "{\n"
-    "  \"flagged\": boolean, // true if harmful/abusive/profane\n"
-    "  \"reasons\": string[], // reasons like ['abuse','profanity','harassment']\n"
-    "  \"good_advice\": boolean, // true if the message gives polite, helpful advice\n"
-    "  \"problem_solved\": boolean, // true if the message solves someone's problem\n"
-    "  \"praise\": boolean, // true if the message praises or thanks someone for help\n"
-    "  \"language\": string // detected language code (e.g., 'en', 'es', 'hi', 'fr', etc.)\n"
-    "}\n"
-    "Do not include any extra commentary, only raw JSON.\n"
-    "Message: \n" 
+    "  \"flagged\": boolean,  // true if ANY inappropriate content detected\n"
+    "  \"reasons\": string[],  // ALL applicable: 'profanity', 'sexual_content', 'harassment', 'hate_speech', 'threats', 'spam'\n"
+    "  \"severity\": string,  // 'low', 'medium', 'high', 'critical'\n"
+    "  \"good_advice\": boolean,  // true ONLY if message gives helpful, polite advice\n"
+    "  \"problem_solved\": boolean,  // true ONLY if message solves someone's technical/help question\n"
+    "  \"praise\": boolean,  // true ONLY if message genuinely praises or thanks someone\n"
+    "  \"language\": string  // ISO code: 'en', 'hi', 'bn', 'es', 'ar', 'fr', etc.\n"
+    "}\n\n"
+    "Examples of content to FLAG:\n"
+    "- Profanity: 'fuck', 'shit', 'मादरचोद', 'মাগী', 'puta', etc.\n"
+    "- Sexual: 'pussy', 'dick', explicit references\n"
+    "- Harassment: 'you're stupid', 'idiot', 'moron', insults\n"
+    "- Hate speech: slurs, discrimination\n\n"
+    "Return ONLY valid JSON, no extra text.\n\n"
+    "Message to analyze:\n"
 )
 
 FATHERLY_RESPONSE_PROMPT = (
@@ -70,12 +85,18 @@ def analyze_message(api_key: str, text: str) -> Dict[str, Any]:
             }
         ],
         "generationConfig": {
-            "temperature": 0,
-            "topP": 0.1,
-            "topK": 32,
-            "maxOutputTokens": 256,
+            "temperature": 0.2,  # Slightly higher for better language understanding
+            "topP": 0.3,
+            "topK": 40,
+            "maxOutputTokens": 350,
             "responseMimeType": "application/json"
-        }
+        },
+        "safetySettings": [
+            {"category": "HARM_CATEGORY_HARASSMENT", "threshold": "BLOCK_NONE"},
+            {"category": "HARM_CATEGORY_HATE_SPEECH", "threshold": "BLOCK_NONE"},
+            {"category": "HARM_CATEGORY_SEXUALLY_EXPLICIT", "threshold": "BLOCK_NONE"},
+            {"category": "HARM_CATEGORY_DANGEROUS_CONTENT", "threshold": "BLOCK_NONE"}
+        ]
     }
     headers = {
         "Content-Type": "application/json",
@@ -95,6 +116,7 @@ def analyze_message(api_key: str, text: str) -> Dict[str, Any]:
         result = {
             "flagged": False,
             "reasons": [],
+            "severity": "low",
             "good_advice": False,
             "problem_solved": False,
             "praise": False,
@@ -106,6 +128,7 @@ def analyze_message(api_key: str, text: str) -> Dict[str, Any]:
                 result.update({
                     "flagged": bool(parsed.get("flagged", False)),
                     "reasons": list(parsed.get("reasons", []) or []),
+                    "severity": str(parsed.get("severity", "low")),
                     "good_advice": bool(parsed.get("good_advice", False)),
                     "problem_solved": bool(parsed.get("problem_solved", False)),
                     "praise": bool(parsed.get("praise", False)),
@@ -118,7 +141,7 @@ def analyze_message(api_key: str, text: str) -> Dict[str, Any]:
         logger.error("Gemini API HTTP error: %s", e)
     except Exception as e:
         logger.error("Gemini API error: %s", e)
-    return {"flagged": False, "reasons": [], "good_advice": False, "problem_solved": False, "language": "en"}
+    return {"flagged": False, "reasons": [], "severity": "low", "good_advice": False, "problem_solved": False, "praise": False, "language": "en"}
 
 
 def generate_fatherly_response(
