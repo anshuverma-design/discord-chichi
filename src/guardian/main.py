@@ -8,8 +8,9 @@ from discord import app_commands
 
 from .config import get_config
 from .roles import role_for_hearts, ordered_roles, role_color
-from .gemini_client import analyze_message, generate_fatherly_response
+from .gemini_client import analyze_message, generate_fatherly_response, generate_farewell_message
 from .firestore_store import Store
+from datetime import datetime, timezone
 
 
 def setup_logging(level: str):
@@ -60,6 +61,96 @@ class GuardianClient(discord.Client):
             except Exception as e:
                 self.logger.warning(f"Slash command sync failed for {guild.name}: {e}")
         self.logger.info("Guardian is ready.")
+
+    async def on_member_remove(self, member: discord.Member):
+        """Called when a member leaves the server."""
+        guild = member.guild
+        cfg = self.config
+        
+        # Check if this is the allowed guild
+        if cfg.allowed_guild_id and str(guild.id) != str(cfg.allowed_guild_id):
+            return
+        
+        # Get farewell channel
+        farewell_channel_id = 1183341118943940660
+        farewell_channel = guild.get_channel(farewell_channel_id)
+        
+        if not farewell_channel or not isinstance(farewell_channel, discord.TextChannel):
+            self.logger.warning(f"Farewell channel {farewell_channel_id} not found or not a text channel")
+            return
+        
+        # Get user data
+        user_key = f"{guild.id}:{member.id}"
+        try:
+            profile = self.store.get_user(user_key)
+            if profile:
+                hearts = profile.hearts
+                created_at = profile.created_at
+                # Calculate time in server
+                if created_at:
+                    time_diff = datetime.now(timezone.utc) - created_at
+                    days = time_diff.days
+                    if days == 0:
+                        time_in_server = "less than a day"
+                    elif days == 1:
+                        time_in_server = "1 day"
+                    else:
+                        time_in_server = f"{days} days"
+                else:
+                    time_in_server = "unknown duration"
+            else:
+                hearts = cfg.heart_start
+                time_in_server = "a brief time"
+        except Exception as e:
+            self.logger.debug(f"Could not fetch user data for {member}: {e}")
+            hearts = cfg.heart_start
+            time_in_server = "a brief time"
+        
+        # Generate farewell message
+        try:
+            farewell_text = generate_farewell_message(
+                cfg.gemini_api_key,
+                member.display_name,
+                time_in_server,
+                hearts
+            )
+            
+            # Create beautiful embed
+            embed = discord.Embed(
+                title=f"👋 Farewell, {member.display_name}",
+                description=farewell_text,
+                color=discord.Color.blue(),
+                timestamp=datetime.now(timezone.utc)
+            )
+            
+            # Add user avatar
+            if member.avatar:
+                embed.set_thumbnail(url=member.avatar.url)
+            
+            # Add fields
+            embed.add_field(name="❤️ Final Hearts", value=f"**{hearts}**", inline=True)
+            embed.add_field(name="⏱️ Time With Us", value=f"**{time_in_server}**", inline=True)
+            
+            # Add footer
+            embed.set_footer(
+                text=f"父 Discord Guardian",
+                icon_url=self.user.avatar.url if self.user and self.user.avatar else None
+            )
+            
+            # Send to farewell channel
+            await farewell_channel.send(embed=embed)
+            self.logger.info(f"Sent farewell message for {member.display_name} ({member.id})")
+            
+        except Exception as e:
+            self.logger.error(f"Failed to send farewell message for {member.display_name}: {e}")
+            # Send a simple fallback message
+            try:
+                await farewell_channel.send(
+                    f"👋 **{member.display_name}** has left the server. "
+                    f"We wish them well on their journey. The door is always open. 💙"
+                )
+            except Exception:
+                pass
 
     def is_special(self, member: discord.Member) -> bool:
         if str(member.id) in self._special_ids:

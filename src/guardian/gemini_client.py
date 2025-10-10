@@ -41,6 +41,24 @@ FATHERLY_RESPONSE_PROMPT = (
     "Remember: Be warm, brief (1-2 sentences), speak in their language, show disappointment but also hope. DO NOT mention hearts.\n"
 )
 
+FAREWELL_MESSAGE_PROMPT = (
+    "You are a wise, caring father figure (父) for a Discord community. A member has left the server.\n"
+    "Create a heartfelt farewell message (2-3 sentences) that:\n"
+    "1. Acknowledges their time in the community with gratitude\n"
+    "2. Expresses hope that they learned something or grew from the experience\n"
+    "3. Leaves the door open for their return\n"
+    "4. Feels personal and warm, like a father saying goodbye to a child\n"
+    "5. Write in English (default server language)\n\n"
+    "Return ONLY JSON with this structure:\n"
+    "{{\n"
+    "  \"farewell\": \"your farewell message here\"\n"
+    "}}\n\n"
+    "Member username: {username}\n"
+    "Time in server: {time_in_server}\n"
+    "Final hearts: {hearts}\n\n"
+    "Remember: Be warm, genuine, and hopeful. Make them feel valued even as they leave.\n"
+)
+
 
 def analyze_message(api_key: str, text: str) -> Dict[str, Any]:
     payload = {
@@ -165,4 +183,68 @@ def generate_fatherly_response(
     return (
         f"My child, I'm disappointed to see such words from you. "
         f"I know you can do better. Let's keep our community respectful. 🤝"
+    )
+
+
+def generate_farewell_message(
+    api_key: str,
+    username: str,
+    time_in_server: str,
+    hearts: int
+) -> str:
+    """Generate a warm, fatherly farewell message using Gemini AI."""
+    prompt = FAREWELL_MESSAGE_PROMPT.format(
+        username=username,
+        time_in_server=time_in_server,
+        hearts=hearts
+    )
+    
+    payload = {
+        "contents": [
+            {
+                "parts": [
+                    {"text": prompt}
+                ]
+            }
+        ],
+        "generationConfig": {
+            "temperature": 0.9,  # More creative for varied, personal farewells
+            "topP": 0.95,
+            "topK": 40,
+            "maxOutputTokens": 400,
+            "responseMimeType": "application/json"
+        }
+    }
+    headers = {
+        "Content-Type": "application/json",
+        "X-goog-api-key": api_key,
+    }
+    
+    try:
+        res = requests.post(GEMINI_URL, headers=headers, json=payload, timeout=15)
+        res.raise_for_status()
+        data = res.json()
+        
+        text_out = None
+        try:
+            text_out = data["candidates"][0]["content"]["parts"][0]["text"]
+        except Exception:
+            pass
+        
+        if text_out:
+            try:
+                parsed = json.loads(text_out)
+                farewell = parsed.get("farewell", "")
+                if farewell:
+                    return farewell
+            except json.JSONDecodeError:
+                logger.warning("Failed to parse farewell message JSON")
+    except Exception as e:
+        logger.error(f"Failed to generate farewell message: {e}")
+    
+    # Fallback to a generic farewell message if Gemini fails
+    return (
+        f"Goodbye, {username}. Your presence in our community will be missed. "
+        f"I hope you found value in your time here, and remember, the door is always open if you wish to return. "
+        f"Take care, and may your journey ahead be filled with growth and kindness. 💙"
     )
