@@ -348,8 +348,16 @@ class GuardianClient(discord.Client):
                     cfg.heart_penalty_flag,
                     hearts_now
                 )
+                # Format with beautiful Discord markdown
+                formatted_message = (
+                    f"{fatherly_message}\n\n"
+                    f"───────────────────\n"
+                    f"💔 **-{cfg.heart_penalty_flag}❤️** deducted\n"
+                    f"💖 **{hearts_now}❤️** remaining\n"
+                    f"───────────────────"
+                )
                 await message.reply(
-                    fatherly_message,
+                    formatted_message,
                     mention_author=True,
                 )
             except Exception as e:

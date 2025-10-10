@@ -24,22 +24,21 @@ PROMPT_TEMPLATE = (
 
 FATHERLY_RESPONSE_PROMPT = (
     "You are a wise, caring father figure (父) for a Discord community. A user has used inappropriate language.\n"
-    "Create a SHORT, warm, and fatherly response (2-3 sentences max) that:\n"
+    "Create a SHORT, warm, and fatherly response (1-2 sentences max) that:\n"
     "1. Shows you care about them and their growth\n"
     "2. Gently explains why their words were hurtful\n"
     "3. Encourages them to do better\n"
     "4. Is specific to their violation reasons\n"
-    "5. MUST be written in the SAME language as the user's message\n\n"
+    "5. MUST be written in the SAME language as the user's message\n"
+    "6. DO NOT mention hearts/points - that will be shown separately\n\n"
     "Return ONLY JSON with this structure:\n"
     "{{\n"
     "  \"response\": \"your fatherly message here\"\n"
     "}}\n\n"
     "User's message: {message}\n"
     "Violation reasons: {reasons}\n"
-    "Detected language: {language}\n"
-    "Hearts deducted: {penalty}\n"
-    "Remaining hearts: {hearts_now}\n\n"
-    "Remember: Be warm, brief, and speak in their language. Show disappointment but also hope.\n"
+    "Detected language: {language}\n\n"
+    "Remember: Be warm, brief (1-2 sentences), speak in their language, show disappointment but also hope. DO NOT mention hearts.\n"
 )
 
 
@@ -116,9 +115,7 @@ def generate_fatherly_response(
     prompt = FATHERLY_RESPONSE_PROMPT.format(
         message=message,
         reasons=", ".join(reasons) if reasons else "inappropriate content",
-        language=language,
-        penalty=penalty,
-        hearts_now=hearts_now
+        language=language
     )
     
     payload = {
@@ -164,9 +161,8 @@ def generate_fatherly_response(
     except Exception as e:
         logger.error(f"Failed to generate fatherly response: {e}")
     
-    # Fallback to a generic fatherly message if Gemini fails
+    # Fallback to a generic fatherly message if Gemini fails (without hearts info since that's added separately)
     return (
         f"My child, I'm disappointed to see such words from you. "
-        f"You've lost {penalty}❤️ and now have {hearts_now}❤️. "
         f"I know you can do better. Let's keep our community respectful. 🤝"
     )
