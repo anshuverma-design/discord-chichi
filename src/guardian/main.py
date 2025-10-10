@@ -8,7 +8,7 @@ from discord import app_commands
 
 from .config import get_config
 from .roles import role_for_hearts, ordered_roles, role_color
-from .gemini_client import analyze_message
+from .gemini_client import analyze_message, generate_fatherly_response
 from .firestore_store import Store
 
 
@@ -318,6 +318,7 @@ class GuardianClient(discord.Client):
         good_advice = analysis.get("good_advice", False)
         problem_solved = analysis.get("problem_solved", False)
         praise = analysis.get("praise", False)
+        detected_language = analysis.get("language", "en")
 
         hearts_now: Optional[int] = None
 
@@ -336,14 +337,32 @@ class GuardianClient(discord.Client):
             })
             store.increment_flag(user_key)
             hearts_now = store.add_hearts(user_key, -cfg.heart_penalty_flag)
+            
+            # Generate fatherly response in user's language
             try:
+                fatherly_message = generate_fatherly_response(
+                    cfg.gemini_api_key,
+                    message.content,
+                    reasons,
+                    detected_language,
+                    cfg.heart_penalty_flag,
+                    hearts_now
+                )
                 await message.reply(
-                    f"⚠️ Your message was flagged for: {', '.join(reasons) or 'policy violations'}. "
-                    f"{cfg.heart_penalty_flag}❤️ deducted. Current: {hearts_now}❤️. Please keep it polite.",
+                    fatherly_message,
                     mention_author=True,
                 )
-            except Exception:
-                pass
+            except Exception as e:
+                self.logger.debug(f"Failed to send fatherly response: {e}")
+                # Fallback to simple message
+                try:
+                    await message.reply(
+                        f"⚠️ Your message was flagged for: {', '.join(reasons) or 'policy violations'}. "
+                        f"{cfg.heart_penalty_flag}❤️ deducted. Current: {hearts_now}❤️. Please keep it polite.",
+                        mention_author=True,
+                    )
+                except Exception:
+                    pass
 
         # Positive signals
         # Rule:
