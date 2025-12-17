@@ -34,10 +34,12 @@ jobs:
           GOOGLE_APPLICATION_CREDENTIALS: service.json
           FIRESTORE_COLLECTION: ${{ secrets.FIRESTORE_COLLECTION }}
           ALLOWED_GUILD_ID: ${{ secrets.ALLOWED_GUILD_ID }}
-          # Defaults
-          HEART_START: 50
-          HEART_PENALTY_FLAG: 10
-          HEART_DAILY_BONUS: 5
-          HEART_ADVICE: 5
-          HEART_PROBLEM_SOLVED: 10
+          # Optional Tuning & Admin
+          HEART_START: ${{ secrets.HEART_START }}
+          HEART_PENALTY_FLAG: ${{ secrets.HEART_PENALTY_FLAG }}
+          HEART_DAILY_BONUS: ${{ secrets.HEART_DAILY_BONUS }}
+          HEART_ADVICE: ${{ secrets.HEART_ADVICE }}
+          HEART_PROBLEM_SOLVED: ${{ secrets.HEART_PROBLEM_SOLVED }}
+          LOG_LEVEL: ${{ secrets.LOG_LEVEL }}
+          ADMIN_ROLE_IDS: ${{ secrets.ADMIN_ROLE_IDS }}
         run: python worker.py
