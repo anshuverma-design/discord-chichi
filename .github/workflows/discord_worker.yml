@@ -1,0 +1,43 @@
+name: Discord Guardian Worker
+
+on:
+  schedule:
+    # Run every hour
+    - cron: '0 * * * *'
+  workflow_dispatch:
+
+jobs:
+  run-worker:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Create credentials file
+        run: |
+          echo "${{ secrets.GOOGLE_CREDENTIALS_BASE64 }}" | base64 -d > service.json
+
+      - name: Run Worker
+        env:
+          DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GOOGLE_APPLICATION_CREDENTIALS: service.json
+          FIRESTORE_COLLECTION: ${{ secrets.FIRESTORE_COLLECTION }}
+          ALLOWED_GUILD_ID: ${{ secrets.ALLOWED_GUILD_ID }}
+          # Defaults
+          HEART_START: 50
+          HEART_PENALTY_FLAG: 10
+          HEART_DAILY_BONUS: 5
+          HEART_ADVICE: 5
+          HEART_PROBLEM_SOLVED: 10
+        run: python worker.py

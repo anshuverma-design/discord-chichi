@@ -160,3 +160,19 @@ Troubleshooting slash commands
 ## Notes
 - Gemini prompts are best-effort; adjust phrasing in `gemini_client.py` if needed
 - Rate limits may apply on Discord and Gemini; consider adding caching or backoff for large servers
+- **Worker Mode via GitHub Actions**: The `worker.py` script is designed to run as a scheduled "worker" (e.g., via GitHub Actions) for periodic maintenance.
+
+## GitHub Actions Worker Setup
+To run the bot in "worker mode" (periodic maintenance) using GitHub Actions:
+
+1. **Commit and Push**: Ensure `.github/workflows/discord_worker.yml` and `worker.py` are in your repo.
+2. **Secrets**: Go to your repository **Settings > Secrets and variables > Actions** and add the following repository secrets:
+   - `DISCORD_TOKEN`: Your Discord bot token.
+   - `GEMINI_API_KEY`: Your Gemini API key.
+   - `GOOGLE_CREDENTIALS_BASE64`: The **base64 encoded** content of your `service.json`. 
+     - *Linux/Mac*: `base64 -w 0 service.json`
+     - *Windows PowerShell*: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("service.json"))`
+   - `FIRESTORE_COLLECTION`: `discord-guardian` (or your collection name).
+   - `ALLOWED_GUILD_ID`: (Optional) Your server ID.
+3. **Trigger**: The workflow runs automatically every hour (as defined in the cron schedule) but can also be triggered manually from the "Actions" tab.
+
