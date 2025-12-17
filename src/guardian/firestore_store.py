@@ -167,3 +167,16 @@ class Store:
         for doc in q.stream():
             out.append((doc.id, doc.to_dict() or {}))
         return out
+
+    def get_worker_state(self, guild_id: str) -> Dict[str, Any]:
+        """Get the last run state for the worker in this guild."""
+        doc = self.db.collection(self.collection).document(f"_worker_state_{guild_id}").get()
+        if doc.exists:
+            return doc.to_dict() or {}
+        return {}
+
+    def update_worker_state(self, guild_id: str, data: Dict[str, Any]) -> None:
+        """Update worker state (e.g., last_run timestamp)."""
+        data["updated_at"] = datetime.now(timezone.utc).isoformat()
+        self.db.collection(self.collection).document(f"_worker_state_{guild_id}").set(data, merge=True)
+

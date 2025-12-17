@@ -2,6 +2,7 @@ import asyncio
 import os
 import sys
 import logging
+from datetime import datetime, timezone, timedelta
 
 # Ensure src is in path
 BASE_DIR = os.path.dirname(__file__)
@@ -23,17 +24,87 @@ class GuardianWorker(GuardianClient):
     async def on_ready(self):
         print(f"Worker logged in as {self.user}")
         
-        # Run standard startup logic (role sync, specials)
+        # 1. Run standard startup logic (role sync, specials)
         try:
             await super().on_ready()
             print("Maintenance tasks (roles, specials) completed successfully.")
         except Exception as e:
             print(f"Error during maintenance tasks: {e}")
-            sys.exit(1)
-        
+            # Non-fatal, try to process messages anyway
+            
+        # 2. Batch process missed messages
+        if self.config.allowed_guild_id:
+            await self.process_history(self.config.allowed_guild_id)
+        else:
+            print("No ALLOWED_GUILD_ID configured. Skipping batch processing.")
+
         # We are done
         print("Worker finished. Shutting down.")
         await self.close()
+
+    async def process_history(self, guild_id: str):
+        print(f"Starting batch history processing for guild {guild_id}...")
+        try:
+            guild = self.get_guild(int(guild_id))
+            if not guild:
+                print(f"Guild {guild_id} not found/available.")
+                return
+
+            # Get state
+            state = self.store.get_worker_state(str(guild.id))
+            last_run_iso = state.get("last_run_completed")
+            
+            # Default to 1 hour ago if no previous run 
+            # (or strict startup valid_after if needed, but 1h safe for hourly cron)
+            now = datetime.now(timezone.utc)
+            if last_run_iso:
+                last_run = datetime.fromisoformat(last_run_iso)
+            else:
+                last_run = now - timedelta(hours=1)
+                print(f"No previous run state found. Defaulting to {last_run}.")
+
+            print(f"Fetching messages after {last_run}...")
+            
+            total_processed = 0
+            
+            # Iterate text channels
+            import discord
+            for channel in guild.text_channels:
+                if not channel.permissions_for(guild.me).read_messages:
+                    continue
+                if not channel.permissions_for(guild.me).read_message_history:
+                    continue
+                
+                try:
+                    # Fetch history
+                    async for message in channel.history(after=last_run, limit=50, oldest_first=True):
+                        # Skip own messages
+                        if message.author.id == self.user.id:
+                            continue
+                            
+                        # Process using main bot logic
+                        # We use 'await' so we process sequentially
+                        try:
+                            await self.on_message(message)
+                            total_processed += 1
+                        except Exception as e:
+                            print(f"Error processing message {message.id}: {e}")
+                            
+                        # Small sleep to be nice to rate limits
+                        await asyncio.sleep(0.1)
+                        
+                except Exception as e:
+                    print(f"Failed to read history for channel {channel.name}: {e}")
+
+            print(f"Batch processing complete. Processed {total_processed} messages.")
+            
+            # Update state with NOW (so next run picks up from here)
+            self.store.update_worker_state(str(guild.id), {
+                "last_run_completed": now.isoformat()
+            })
+            
+        except Exception as e:
+            print(f"Fatal error in process_history: {e}")
 
 async def run_worker():
     cfg = get_config()
@@ -44,24 +115,23 @@ async def run_worker():
     # Store relies on GOOGLE_APPLICATION_CREDENTIALS being set
     if not os.getenv("GOOGLE_APPLICATION_CREDENTIALS"):
         print("Error: GOOGLE_APPLICATION_CREDENTIALS not found.")
-        # In GitHub Actions, we might handle this differently (creating file from secret)
-        # But here we assume the environment is prepped
         sys.exit(1)
         
     store = Store(collection)
     
-    # Minimal intents
+    # Intents
     import discord
     intents = discord.Intents.default()
-    intents.message_content = True # Needed if we were reading messages, but harmless here
-    intents.members = True # Needed for role checks
+    intents.message_content = True 
+    intents.members = True 
     intents.guilds = True
     
     client = GuardianWorker(intents=intents, store=store, config=cfg)
     
     # Run with a timeout safety net
     try:
-        await asyncio.wait_for(client.start(cfg.discord_token), timeout=300) # 5 minutes max
+        # Give it a bit more time for processing history if needed
+        await asyncio.wait_for(client.start(cfg.discord_token), timeout=300) 
     except asyncio.TimeoutError:
         print("Worker timed out!")
         sys.exit(1)
@@ -69,7 +139,6 @@ async def run_worker():
         print("Worker stopped by user.")
     except Exception as e:
         print(f"Worker failed: {e}")
-        # If client.close() was called, it might raise exceptions or just return
         pass
 
 if __name__ == "__main__":
