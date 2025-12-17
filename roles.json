@@ -1,0 +1,9 @@
+{
+  "roles": [
+    { "name": "Budhdha",  "minHearts": 1500, "color": "#E5C233" },
+    { "name": "Legends",  "minHearts": 500, "color": "#E5C233" },
+    { "name": "pro",      "minHearts": 250, "color": "#1ABC9C" },
+    { "name": "Guildster", "minHearts": 100, "color": "#9B59B6" },
+    { "name": "Noob",     "minHearts": 0,   "color": "#95A5A6" }
+  ]
+}
