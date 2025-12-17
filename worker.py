@@ -77,6 +77,8 @@ class GuardianWorker(GuardianClient):
                 
                 try:
                     # Fetch history
+                    print(f"Scanning channel: {channel.name} (ID: {channel.id})...")
+                    count_channel = 0
                     async for message in channel.history(after=last_run, limit=50, oldest_first=True):
                         # Skip own messages
                         if message.author.id == self.user.id:
@@ -85,13 +87,17 @@ class GuardianWorker(GuardianClient):
                         # Process using main bot logic
                         # We use 'await' so we process sequentially
                         try:
+                            print(f"  -> Processing message from {message.author}: {message.content[:20]}...")
                             await self.on_message(message)
                             total_processed += 1
+                            count_channel += 1
                         except Exception as e:
                             print(f"Error processing message {message.id}: {e}")
                             
                         # Small sleep to be nice to rate limits
                         await asyncio.sleep(0.1)
+                    if count_channel > 0:
+                        print(f"  -> Processed {count_channel} messages in {channel.name}.")
                         
                 except Exception as e:
                     print(f"Failed to read history for channel {channel.name}: {e}")
