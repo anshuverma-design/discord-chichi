@@ -5,6 +5,11 @@ on:
     # Run every hour
     - cron: '0 * * * *'
   workflow_dispatch:
+    inputs:
+      lookback_hours:
+        description: 'Force rescan of last N hours (leave empty for normal mode)'
+        required: false
+        default: ''
 
 jobs:
   run-worker:
@@ -42,4 +47,5 @@ jobs:
           HEART_PROBLEM_SOLVED: ${{ secrets.HEART_PROBLEM_SOLVED }}
           LOG_LEVEL: ${{ secrets.LOG_LEVEL }}
           ADMIN_ROLE_IDS: ${{ secrets.ADMIN_ROLE_IDS }}
+          LOOKBACK_HOURS: ${{ inputs.lookback_hours }}
         run: python worker.py

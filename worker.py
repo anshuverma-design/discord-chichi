@@ -54,11 +54,22 @@ class GuardianWorker(GuardianClient):
             state = self.store.get_worker_state(str(guild.id))
             last_run_iso = state.get("last_run_completed")
             
-            # Default to 1 hour ago if no previous run 
-            # (or strict startup valid_after if needed, but 1h safe for hourly cron)
+            # Check for forced lookback override
+            lookback_hours = os.getenv("LOOKBACK_HOURS")
+            
             now = datetime.now(timezone.utc)
-            if last_run_iso:
+            if lookback_hours:
+                try:
+                    hours = int(lookback_hours)
+                    last_run = now - timedelta(hours=hours)
+                    print(f"Force rescan enabled: LOOKBACK_HOURS={hours}. Scanning from {last_run}.")
+                except ValueError:
+                    print(f"Invalid LOOKBACK_HOURS: {lookback_hours}. Ignoring.")
+                    last_run = now - timedelta(hours=1)
+            elif last_run_iso:
                 last_run = datetime.fromisoformat(last_run_iso)
+                # Add a small safety overlap (1 min) to catch messages in the boundary
+                last_run = last_run - timedelta(minutes=1)
             else:
                 last_run = now - timedelta(hours=1)
                 print(f"No previous run state found. Defaulting to {last_run}.")
